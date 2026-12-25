@@ -1,0 +1,129 @@
+
+package com.krikbuzz.krikbuzz.match;
+
+import com.krikbuzz.krikbuzz.prediction.PredictionScoringService;
+
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.concurrent.ThreadLocalRandom;
+
+@Component
+public class BallSimulator {
+
+    private final BallRepository ballRepository;
+    private final MatchRepository matchRepository;
+    private final MatchWebSocketHandler webSocketHandler;
+    private final PredictionScoringService predictionScoringService;
+
+    public BallSimulator(
+            BallRepository ballRepository,
+            MatchRepository matchRepository,
+            MatchWebSocketHandler webSocketHandler,
+            PredictionScoringService predictionScoringService) {
+        this.ballRepository = ballRepository;
+        this.matchRepository = matchRepository;
+        this.webSocketHandler = webSocketHandler;
+        this.predictionScoringService = predictionScoringService;
+    }
+
+    @Scheduled(fixedRate = 3000)
+    @Transactional
+    public void simulateBall() {
+
+        Match match = matchRepository.findById("demo").orElse(null);
+
+        if (match == null || !"LIVE".equals(match.getStatus())) {
+            return;
+        }
+
+        boolean firstInningsComplete =
+                match.getTeam1Balls() >= 120 ||
+                match.getTeam1Wickets() >= 10;
+
+        boolean secondInningsComplete =
+                match.getTeam2Balls() >= 120 ||
+                match.getTeam2Wickets() >= 10;
+
+        if (firstInningsComplete && secondInningsComplete) {
+
+            match.setTeam1Runs(0);
+            match.setTeam1Wickets(0);
+            match.setTeam1Balls(0);
+
+            match.setTeam2Runs(0);
+            match.setTeam2Wickets(0);
+            match.setTeam2Balls(0);
+
+            matchRepository.save(match);
+            return;
+        }
+
+        int innings = firstInningsComplete ? 2 : 1;
+
+        int legalBalls = innings == 1
+                ? match.getTeam1Balls()
+                : match.getTeam2Balls();
+
+        long seq = ballRepository.countByMatchId("demo") + 1;
+
+        int runs = ThreadLocalRandom.current().nextInt(0, 7);
+
+        boolean wicket =
+                ThreadLocalRandom.current().nextInt(10) == 0;
+
+        Ball ball = new Ball();
+
+        ball.setMatchId("demo");
+        ball.setSeq(seq);
+        ball.setInnings(innings);
+        ball.setOverNumber(legalBalls / 6);
+        ball.setBallNumber((legalBalls % 6) + 1);
+        ball.setRuns(runs);
+        ball.setWicket(wicket);
+        ball.setLegalDelivery(true);
+
+        ball.setCommentary(
+                "Delivery " + (legalBalls / 6) + "."
+                        + ((legalBalls % 6) + 1)
+                        + " - " + runs + " run(s)"
+                        + (wicket ? ", wicket!" : "")
+        );
+
+        ballRepository.save(ball);
+
+        if (innings == 1) {
+            match.setTeam1Runs(match.getTeam1Runs() + runs);
+            match.setTeam1Balls(match.getTeam1Balls() + 1);
+
+            if (wicket) {
+                match.setTeam1Wickets(
+                        match.getTeam1Wickets() + 1
+                );
+            }
+
+        } else {
+            match.setTeam2Runs(match.getTeam2Runs() + runs);
+            match.setTeam2Balls(match.getTeam2Balls() + 1);
+
+            if (wicket) {
+                match.setTeam2Wickets(
+                        match.getTeam2Wickets() + 1
+                );
+            }
+        }
+
+        matchRepository.save(match);
+
+        if (ball.getBallNumber() == 6) {
+            predictionScoringService.scoreOver(
+                    "demo",
+                    innings,
+                    ball.getOverNumber() + 1
+            );
+        }
+
+        webSocketHandler.broadcast(ball);
+    }
+}
