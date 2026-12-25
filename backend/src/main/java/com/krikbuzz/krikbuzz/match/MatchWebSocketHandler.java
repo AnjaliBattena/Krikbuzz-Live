@@ -1,6 +1,7 @@
 
 package com.krikbuzz.krikbuzz.match;
 
+import com.krikbuzz.krikbuzz.chat.ChatMessage;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -33,10 +34,14 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
             throws Exception {
 
         String query = session.getUri().getQuery();
+
         String matchId = getParameter(query, "matchId");
 
         String sinceValue = getParameter(query, "since");
-        long since = sinceValue == null ? 0 : Long.parseLong(sinceValue);
+
+        long since = sinceValue == null
+                ? 0
+                : Long.parseLong(sinceValue);
 
         if (matchId == null || matchId.isBlank()) {
             session.close(CloseStatus.BAD_DATA);
@@ -52,43 +57,77 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
 
         var missedBalls =
                 ballRepository.findByMatchIdAndSeqGreaterThanOrderBySeqAsc(
-                        matchId, since);
+                        matchId,
+                        since
+                );
 
         for (Ball ball : missedBalls) {
             session.sendMessage(
-                    new TextMessage(objectMapper.writeValueAsString(
-                            Map.of("type", "ball", "ball", ball)
-                    ))
+                    new TextMessage(
+                            objectMapper.writeValueAsString(
+                                    Map.of(
+                                            "type", "ball",
+                                            "ball", ball
+                                    )
+                            )
+                    )
             );
         }
     }
 
     public void broadcast(Ball ball) {
 
+        Map<String, Object> message = Map.of(
+                "type", "ball",
+                "ball", ball
+        );
+
+        sendToMatch(ball.getMatchId(), message);
+    }
+
+    public void broadcastChat(ChatMessage chatMessage) {
+
+        Map<String, Object> message = Map.of(
+                "type", "chat",
+                "chat", chatMessage
+        );
+
+        sendToMatch(chatMessage.getMatchId(), message);
+    }
+
+    private void sendToMatch(
+            String matchId,
+            Map<String, Object> message) {
+
         Set<WebSocketSession> matchSessions =
-                sessions.get(ball.getMatchId());
+                sessions.get(matchId);
 
         if (matchSessions == null) {
             return;
         }
 
         try {
-            String message = objectMapper.writeValueAsString(
-                    Map.of("type", "ball", "ball", ball)
-            );
+            String json = objectMapper.writeValueAsString(message);
 
             for (WebSocketSession session : matchSessions) {
 
                 if (session.isOpen()) {
-                    synchronized (session) {
-                        session.sendMessage(new TextMessage(message));
+                    try {
+                        synchronized (session) {
+                            session.sendMessage(new TextMessage(json));
+                        }
+                    } catch (Exception e) {
+                        System.err.println(
+                                "WebSocket send failed: " + e.getMessage()
+                        );
                     }
                 }
             }
 
         } catch (Exception e) {
             System.err.println(
-                    "WebSocket broadcast failed: " + e.getMessage());
+                    "WebSocket broadcast failed: " + e.getMessage()
+            );
         }
     }
 

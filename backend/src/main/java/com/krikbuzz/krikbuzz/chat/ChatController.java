@@ -1,0 +1,110 @@
+
+package com.krikbuzz.krikbuzz.chat;
+
+import com.krikbuzz.krikbuzz.match.MatchWebSocketHandler;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.security.Principal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
+
+@RestController
+@RequestMapping("/api/matches/{matchId}/chat")
+public class ChatController {
+
+    private final ChatMessageRepository chatRepository;
+    private final MatchWebSocketHandler webSocketHandler;
+
+    private final Map<String, ConcurrentLinkedDeque<LocalDateTime>>
+            messageTimes = new ConcurrentHashMap<>();
+
+    public ChatController(
+            ChatMessageRepository chatRepository,
+            MatchWebSocketHandler webSocketHandler) {
+
+        this.chatRepository = chatRepository;
+        this.webSocketHandler = webSocketHandler;
+    }
+
+    @GetMapping
+    public List<ChatMessage> getMessages(
+            @PathVariable String matchId) {
+
+        return chatRepository
+                .findTop50ByMatchIdOrderByCreatedAtDesc(matchId);
+    }
+
+    @PostMapping
+    public ChatMessage sendMessage(
+            @PathVariable String matchId,
+            @RequestBody ChatRequest request,
+            Principal principal) {
+
+        if (principal == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Please login first"
+            );
+        }
+
+        if (request.text() == null ||
+                request.text().isBlank() ||
+                request.text().length() > 500) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Message must contain 1 to 500 characters"
+            );
+        }
+
+        String email = principal.getName();
+
+        ConcurrentLinkedDeque<LocalDateTime> times =
+                messageTimes.computeIfAbsent(
+                        email,
+                        key -> new ConcurrentLinkedDeque<>()
+                );
+
+        synchronized (times) {
+
+            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime cutoff = now.minusSeconds(10);
+
+            while (!times.isEmpty() &&
+                    !times.peekFirst().isAfter(cutoff)) {
+
+                times.pollFirst();
+            }
+
+            if (times.size() >= 5) {
+                throw new ResponseStatusException(
+                        HttpStatus.TOO_MANY_REQUESTS,
+                        "Maximum 5 messages allowed in 10 seconds"
+                );
+            }
+
+            times.addLast(now);
+        }
+
+        ChatMessage message = new ChatMessage(
+                matchId,
+                email,
+                request.text().trim()
+        );
+
+        ChatMessage savedMessage = chatRepository.save(message);
+
+        webSocketHandler.broadcastChat(savedMessage);
+
+        return savedMessage;
+    }
+
+    public record ChatRequest(String text) {
+    }
+}
