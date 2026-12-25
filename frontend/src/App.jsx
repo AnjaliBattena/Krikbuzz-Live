@@ -38,6 +38,11 @@ function App() {
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [leaderboardError, setLeaderboardError] = useState("");
 
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatText, setChatText] = useState("");
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatError, setChatError] = useState("");
+
   const lastSeq = useRef(0);
 
   async function handleAuth(event) {
@@ -86,9 +91,12 @@ function App() {
     setMatch(null);
     setBalls([]);
     setLeaderboard([]);
+    setChatMessages([]);
+    setChatText("");
     setPredictionMessage("");
     setPredictionError("");
     setLeaderboardError("");
+    setChatError("");
 
     lastSeq.current = 0;
     setPage("login");
@@ -123,6 +131,108 @@ function App() {
       setLeaderboardError(err.message);
     } finally {
       setLeaderboardLoading(false);
+    }
+  }
+
+  async function loadChatMessages() {
+    const token = localStorage.getItem("krikbuzzToken");
+
+    if (!token) return;
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/matches/demo/chat`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          },
+          cache: "no-store"
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`Chat API error: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      if (Array.isArray(data)) {
+        setChatMessages((previous) => {
+          const combined = [...data, ...previous];
+          const unique = new Map();
+
+          combined.forEach((message) => {
+            unique.set(message.id, message);
+          });
+
+          return Array.from(unique.values())
+            .sort(
+              (a, b) =>
+                new Date(a.createdAt) - new Date(b.createdAt)
+            )
+            .slice(-50);
+        });
+      }
+    } catch (err) {
+      console.error("Chat loading error:", err);
+      setChatError("Unable to load chat messages.");
+    }
+  }
+
+  async function sendChatMessage(event) {
+    event.preventDefault();
+
+    const text = chatText.trim();
+    const token = localStorage.getItem("krikbuzzToken");
+
+    if (!token || !text) return;
+
+    if (text.length > 500) {
+      setChatError("Message cannot exceed 500 characters.");
+      return;
+    }
+
+    setChatLoading(true);
+    setChatError("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/matches/demo/chat`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ text })
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          data.message ||
+          data.error ||
+          (response.status === 429
+            ? "Maximum 5 messages allowed in 10 seconds."
+            : "Unable to send message.")
+        );
+      }
+
+      setChatMessages((previous) => {
+        if (previous.some((message) => message.id === data.id)) {
+          return previous;
+        }
+
+        return [...previous, data].slice(-50);
+      });
+
+      setChatText("");
+    } catch (err) {
+      setChatError(err.message);
+    } finally {
+      setChatLoading(false);
     }
   }
 
@@ -180,20 +290,36 @@ function App() {
           try {
             const message = JSON.parse(event.data);
 
-            if (message.type !== "ball" || !message.ball) return;
+            if (message.type === "ball" && message.ball) {
+              const ball = message.ball;
 
-            const ball = message.ball;
+              if (ball.seq <= lastSeq.current) return;
 
-            if (ball.seq <= lastSeq.current) return;
+              lastSeq.current = ball.seq;
 
-            lastSeq.current = ball.seq;
+              setBalls((previous) =>
+                [ball, ...previous].slice(0, 20)
+              );
 
-            setBalls((previous) =>
-              [ball, ...previous].slice(0, 20)
-            );
+              loadMatch();
+              loadLeaderboard();
+            }
 
-            loadMatch();
-            loadLeaderboard();
+            if (message.type === "chat" && message.chat) {
+              const chat = message.chat;
+
+              setChatMessages((previous) => {
+                if (
+                  previous.some(
+                    (item) => item.id === chat.id
+                  )
+                ) {
+                  return previous;
+                }
+
+                return [...previous, chat].slice(-50);
+              });
+            }
           } catch (err) {
             console.error("Invalid WebSocket message:", err);
           }
@@ -225,6 +351,7 @@ function App() {
 
     loadMatch();
     loadLeaderboard();
+    loadChatMessages();
     connectWebSocket();
 
     refreshTimer = setInterval(() => {
@@ -451,9 +578,7 @@ function App() {
           <p>Predict the total runs in an upcoming over.</p>
 
           <form onSubmit={submitPrediction}>
-            <label htmlFor="prediction-innings">
-              Innings
-            </label>
+            <label htmlFor="prediction-innings">Innings</label>
 
             <select
               id="prediction-innings"
@@ -469,9 +594,7 @@ function App() {
               <option value="2">2nd Innings</option>
             </select>
 
-            <label htmlFor="prediction-over">
-              Over number
-            </label>
+            <label htmlFor="prediction-over">Over number</label>
 
             <input
               id="prediction-over"
@@ -487,9 +610,7 @@ function App() {
               required
             />
 
-            <label htmlFor="prediction-bucket">
-              Runs prediction
-            </label>
+            <label htmlFor="prediction-bucket">Runs prediction</label>
 
             <select
               id="prediction-bucket"
@@ -506,15 +627,11 @@ function App() {
             </select>
 
             {predictionMessage && (
-              <p className="success-message">
-                {predictionMessage}
-              </p>
+              <p className="success-message">{predictionMessage}</p>
             )}
 
             {predictionError && (
-              <p className="error-message">
-                {predictionError}
-              </p>
+              <p className="error-message">{predictionError}</p>
             )}
 
             <button
@@ -537,9 +654,7 @@ function App() {
           )}
 
           {leaderboardError && (
-            <p className="error-message">
-              {leaderboardError}
-            </p>
+            <p className="error-message">{leaderboardError}</p>
           )}
 
           {!leaderboardLoading &&
@@ -564,6 +679,61 @@ function App() {
               ))}
             </div>
           )}
+        </section>
+
+        <section className="chat-section">
+          <h3>💬 Live Fan Chat</h3>
+          <p>Chat with other fans watching this match.</p>
+
+          <div
+            className="chat-messages"
+            aria-live="polite"
+            aria-label="Live chat messages"
+          >
+            {chatMessages.length === 0 && (
+              <p>No messages yet. Start the conversation!</p>
+            )}
+
+            {chatMessages.map((message) => (
+              <div className="chat-message" key={message.id}>
+                <strong>{message.userEmail}</strong>
+                <p>{message.text}</p>
+                <small>
+                  {message.createdAt
+                    ? new Date(message.createdAt).toLocaleTimeString()
+                    : ""}
+                </small>
+              </div>
+            ))}
+          </div>
+
+          {chatError && (
+            <p className="error-message">{chatError}</p>
+          )}
+
+          <form onSubmit={sendChatMessage} className="chat-form">
+            <input
+              type="text"
+              placeholder="Type your message..."
+              value={chatText}
+              onChange={(e) => {
+                setChatText(e.target.value);
+                setChatError("");
+              }}
+              maxLength={500}
+              aria-label="Chat message"
+              required
+            />
+
+            <button
+              type="submit"
+              disabled={chatLoading || !chatText.trim()}
+            >
+              {chatLoading ? "Sending..." : "Send"}
+            </button>
+          </form>
+
+          <small>{chatText.length}/500 characters</small>
         </section>
 
         <section className="commentary">
