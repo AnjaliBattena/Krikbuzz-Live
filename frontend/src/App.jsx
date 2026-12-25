@@ -34,6 +34,10 @@ function App() {
   const [predictionMessage, setPredictionMessage] = useState("");
   const [predictionError, setPredictionError] = useState("");
 
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [leaderboardError, setLeaderboardError] = useState("");
+
   const lastSeq = useRef(0);
 
   async function handleAuth(event) {
@@ -77,13 +81,49 @@ function App() {
   function logout() {
     localStorage.removeItem("krikbuzzToken");
     localStorage.removeItem("krikbuzzUser");
+
     setUser(null);
     setMatch(null);
     setBalls([]);
+    setLeaderboard([]);
     setPredictionMessage("");
     setPredictionError("");
+    setLeaderboardError("");
+
     lastSeq.current = 0;
     setPage("login");
+  }
+
+  async function loadLeaderboard() {
+    const token = localStorage.getItem("krikbuzzToken");
+
+    if (!token) return;
+
+    setLeaderboardLoading(true);
+    setLeaderboardError("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/matches/demo/leaderboard`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          },
+          cache: "no-store"
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`Leaderboard API error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      setLeaderboard(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setLeaderboardError(err.message);
+    } finally {
+      setLeaderboardLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -117,15 +157,17 @@ function App() {
         }
       } catch (err) {
         console.error("Match API error:", err);
-        if (isActive) setApiStatus("Unable to load match data");
+
+        if (isActive) {
+          setApiStatus("Unable to load match data");
+        }
       }
     }
 
     function connectWebSocket() {
       if (!isActive) return;
 
-      const wsUrl =
-        `${WS_URL}?matchId=demo&since=${lastSeq.current}`;
+      const wsUrl = `${WS_URL}?matchId=demo&since=${lastSeq.current}`;
 
       try {
         socket = new WebSocket(wsUrl);
@@ -151,6 +193,7 @@ function App() {
             );
 
             loadMatch();
+            loadLeaderboard();
           } catch (err) {
             console.error("Invalid WebSocket message:", err);
           }
@@ -165,10 +208,14 @@ function App() {
 
         socket.onerror = (err) => {
           console.error("WebSocket error:", err);
-          if (isActive) setConnection("Connection error");
+
+          if (isActive) {
+            setConnection("Connection error");
+          }
         };
       } catch (err) {
         console.error("WebSocket connection failed:", err);
+
         if (isActive) {
           setConnection("Reconnecting...");
           reconnectTimer = setTimeout(connectWebSocket, 3000);
@@ -177,11 +224,17 @@ function App() {
     }
 
     loadMatch();
+    loadLeaderboard();
     connectWebSocket();
-    refreshTimer = setInterval(loadMatch, 3000);
+
+    refreshTimer = setInterval(() => {
+      loadMatch();
+      loadLeaderboard();
+    }, 5000);
 
     return () => {
       isActive = false;
+
       clearTimeout(reconnectTimer);
       clearInterval(refreshTimer);
 
@@ -192,12 +245,11 @@ function App() {
     };
   }, [user]);
 
-  const selectedInningsBalls =
-    match
-      ? Number(predictionInnings) === 1
-        ? match.team1Balls
-        : match.team2Balls
-      : 0;
+  const selectedInningsBalls = match
+    ? Number(predictionInnings) === 1
+      ? match.team1Balls
+      : match.team2Balls
+    : 0;
 
   const nextOver =
     Math.floor((selectedInningsBalls || 0) / 6) + 1;
@@ -243,13 +295,17 @@ function App() {
 
       if (!response.ok) {
         throw new Error(
-          data.message || data.error || "Prediction submission failed."
+          data.message ||
+          data.error ||
+          "Prediction submission failed."
         );
       }
 
       setPredictionMessage(
         data.message || "Prediction submitted successfully!"
       );
+
+      loadLeaderboard();
     } catch (err) {
       setPredictionError(err.message);
     } finally {
@@ -267,7 +323,12 @@ function App() {
 
         <main className="dashboard auth-card">
           <h2>{page === "login" ? "Welcome Back" : "Create Account"}</h2>
-          <p>{page === "login" ? "Sign in to continue" : "Join Krikbuzz Live"}</p>
+
+          <p>
+            {page === "login"
+              ? "Sign in to continue"
+              : "Join Krikbuzz Live"}
+          </p>
 
           <form onSubmit={handleAuth}>
             {page === "signup" && (
@@ -297,7 +358,9 @@ function App() {
               required
             />
 
-            {error && <p className="error-message">{error}</p>}
+            {error && (
+              <p className="error-message">{error}</p>
+            )}
 
             <button type="submit" disabled={loading}>
               {loading
@@ -309,7 +372,10 @@ function App() {
           </form>
 
           <p className="auth-switch">
-            {page === "login" ? "New to Krikbuzz? " : "Already have an account? "}
+            {page === "login"
+              ? "New to Krikbuzz? "
+              : "Already have an account? "}
+
             <button
               className="text-button"
               onClick={() => {
@@ -352,7 +418,11 @@ function App() {
           <section className="scoreboard">
             <div>
               <h3>{match.team1}</h3>
-              <strong>{match.team1Runs}/{match.team1Wickets}</strong>
+
+              <strong>
+                {match.team1Runs}/{match.team1Wickets}
+              </strong>
+
               <p>
                 {Math.floor(match.team1Balls / 6)}.
                 {match.team1Balls % 6} Overs
@@ -361,7 +431,11 @@ function App() {
 
             <div>
               <h3>{match.team2}</h3>
-              <strong>{match.team2Runs}/{match.team2Wickets}</strong>
+
+              <strong>
+                {match.team2Runs}/{match.team2Wickets}
+              </strong>
+
               <p>
                 {Math.floor(match.team2Balls / 6)}.
                 {match.team2Balls % 6} Overs
@@ -377,7 +451,10 @@ function App() {
           <p>Predict the total runs in an upcoming over.</p>
 
           <form onSubmit={submitPrediction}>
-            <label htmlFor="prediction-innings">Innings</label>
+            <label htmlFor="prediction-innings">
+              Innings
+            </label>
+
             <select
               id="prediction-innings"
               value={predictionInnings}
@@ -392,7 +469,10 @@ function App() {
               <option value="2">2nd Innings</option>
             </select>
 
-            <label htmlFor="prediction-over">Over number</label>
+            <label htmlFor="prediction-over">
+              Over number
+            </label>
+
             <input
               id="prediction-over"
               type="number"
@@ -407,7 +487,10 @@ function App() {
               required
             />
 
-            <label htmlFor="prediction-bucket">Runs prediction</label>
+            <label htmlFor="prediction-bucket">
+              Runs prediction
+            </label>
+
             <select
               id="prediction-bucket"
               value={predictionBucket}
@@ -423,17 +506,64 @@ function App() {
             </select>
 
             {predictionMessage && (
-              <p className="success-message">{predictionMessage}</p>
+              <p className="success-message">
+                {predictionMessage}
+              </p>
             )}
 
             {predictionError && (
-              <p className="error-message">{predictionError}</p>
+              <p className="error-message">
+                {predictionError}
+              </p>
             )}
 
-            <button type="submit" disabled={predictionLoading || !match}>
-              {predictionLoading ? "Submitting..." : "Submit Prediction"}
+            <button
+              type="submit"
+              disabled={predictionLoading || !match}
+            >
+              {predictionLoading
+                ? "Submitting..."
+                : "Submit Prediction"}
             </button>
           </form>
+        </section>
+
+        <section className="leaderboard">
+          <h3>🏆 Leaderboard</h3>
+          <p>Top fans based on prediction points.</p>
+
+          {leaderboardLoading && leaderboard.length === 0 && (
+            <p>Loading leaderboard...</p>
+          )}
+
+          {leaderboardError && (
+            <p className="error-message">
+              {leaderboardError}
+            </p>
+          )}
+
+          {!leaderboardLoading &&
+            leaderboard.length === 0 &&
+            !leaderboardError && (
+              <p>
+                No predictions scored yet. Be the first to earn points!
+              </p>
+            )}
+
+          {leaderboard.length > 0 && (
+            <div className="leaderboard-list">
+              {leaderboard.map((entry) => (
+                <div
+                  className="leaderboard-item"
+                  key={entry.email}
+                >
+                  <span>#{entry.rank}</span>
+                  <strong>{entry.email}</strong>
+                  <span>{entry.points} pts</span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="commentary">
@@ -446,11 +576,15 @@ function App() {
           {balls.map((ball) => (
             <div className="ball-item" key={ball.seq}>
               <span>
-                {ball.innings === 1 ? "1st Innings" : "2nd Innings"}
+                {ball.innings === 1
+                  ? "1st Innings"
+                  : "2nd Innings"}
                 {" · "}
                 {ball.overNumber}.{ball.ballNumber}
               </span>
+
               <strong>{ball.commentary}</strong>
+
               <small>Ball #{ball.seq}</small>
             </div>
           ))}
