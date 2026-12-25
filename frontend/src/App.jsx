@@ -2,6 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
 
+const API_URL = "https://krikbuzz-backend-3zod.onrender.com";
+const WS_URL = "wss://krikbuzz-backend-3zod.onrender.com/ws";
+
 function App() {
   const [page, setPage] = useState("login");
 
@@ -35,26 +38,21 @@ function App() {
 
   async function handleAuth(event) {
     event.preventDefault();
-
     setError("");
     setLoading(true);
 
     try {
       const endpoint =
-        page === "login"
-          ? "/api/auth/login"
-          : "/api/auth/signup";
+        page === "login" ? "/api/auth/login" : "/api/auth/signup";
 
       const body =
         page === "login"
           ? { email, password }
           : { name, email, password };
 
-      const response = await fetch(endpoint, {
+      const response = await fetch(`${API_URL}${endpoint}`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
       });
 
@@ -79,7 +77,6 @@ function App() {
   function logout() {
     localStorage.removeItem("krikbuzzToken");
     localStorage.removeItem("krikbuzzUser");
-
     setUser(null);
     setMatch(null);
     setBalls([]);
@@ -99,7 +96,7 @@ function App() {
 
     async function loadMatch() {
       try {
-        const response = await fetch("/api/matches", {
+        const response = await fetch(`${API_URL}/api/matches`, {
           cache: "no-store"
         });
 
@@ -108,10 +105,7 @@ function App() {
         }
 
         const matches = await response.json();
-
-        const demoMatch = matches.find(
-          (item) => item.id === "demo"
-        );
+        const demoMatch = matches.find((item) => item.id === "demo");
 
         if (!demoMatch) {
           throw new Error("Demo match not found");
@@ -123,46 +117,32 @@ function App() {
         }
       } catch (err) {
         console.error("Match API error:", err);
-
-        if (isActive) {
-          setApiStatus("Unable to load match data");
-        }
+        if (isActive) setApiStatus("Unable to load match data");
       }
     }
 
     function connectWebSocket() {
       if (!isActive) return;
 
-      const wsProtocol =
-        window.location.protocol === "https:"
-          ? "wss:"
-          : "ws:";
-
       const wsUrl =
-        `${wsProtocol}//${window.location.host}/ws?matchId=demo&since=${lastSeq.current}`;
+        `${WS_URL}?matchId=demo&since=${lastSeq.current}`;
 
       try {
         socket = new WebSocket(wsUrl);
 
         socket.onopen = () => {
-          if (isActive) {
-            setConnection("LIVE");
-          }
+          if (isActive) setConnection("LIVE");
         };
 
         socket.onmessage = (event) => {
           try {
             const message = JSON.parse(event.data);
 
-            if (message.type !== "ball" || !message.ball) {
-              return;
-            }
+            if (message.type !== "ball" || !message.ball) return;
 
             const ball = message.ball;
 
-            if (ball.seq <= lastSeq.current) {
-              return;
-            }
+            if (ball.seq <= lastSeq.current) return;
 
             lastSeq.current = ball.seq;
 
@@ -179,42 +159,29 @@ function App() {
         socket.onclose = () => {
           if (isActive) {
             setConnection("Reconnecting...");
-
-            reconnectTimer = setTimeout(() => {
-              connectWebSocket();
-            }, 3000);
+            reconnectTimer = setTimeout(connectWebSocket, 3000);
           }
         };
 
         socket.onerror = (err) => {
           console.error("WebSocket error:", err);
-
-          if (isActive) {
-            setConnection("Connection error");
-          }
+          if (isActive) setConnection("Connection error");
         };
       } catch (err) {
         console.error("WebSocket connection failed:", err);
-
         if (isActive) {
           setConnection("Reconnecting...");
-
-          reconnectTimer = setTimeout(
-            connectWebSocket,
-            3000
-          );
+          reconnectTimer = setTimeout(connectWebSocket, 3000);
         }
       }
     }
 
     loadMatch();
     connectWebSocket();
-
     refreshTimer = setInterval(loadMatch, 3000);
 
     return () => {
       isActive = false;
-
       clearTimeout(reconnectTimer);
       clearInterval(refreshTimer);
 
@@ -257,7 +224,7 @@ function App() {
 
     try {
       const response = await fetch(
-        "/api/matches/demo/predictions",
+        `${API_URL}/api/matches/demo/predictions`,
         {
           method: "POST",
           headers: {
@@ -299,17 +266,8 @@ function App() {
         </header>
 
         <main className="dashboard auth-card">
-          <h2>
-            {page === "login"
-              ? "Welcome Back"
-              : "Create Account"}
-          </h2>
-
-          <p>
-            {page === "login"
-              ? "Sign in to continue"
-              : "Join Krikbuzz Live"}
-          </p>
+          <h2>{page === "login" ? "Welcome Back" : "Create Account"}</h2>
+          <p>{page === "login" ? "Sign in to continue" : "Join Krikbuzz Live"}</p>
 
           <form onSubmit={handleAuth}>
             {page === "signup" && (
@@ -339,9 +297,7 @@ function App() {
               required
             />
 
-            {error && (
-              <p className="error-message">{error}</p>
-            )}
+            {error && <p className="error-message">{error}</p>}
 
             <button type="submit" disabled={loading}>
               {loading
@@ -353,17 +309,12 @@ function App() {
           </form>
 
           <p className="auth-switch">
-            {page === "login"
-              ? "New to Krikbuzz? "
-              : "Already have an account? "}
-
+            {page === "login" ? "New to Krikbuzz? " : "Already have an account? "}
             <button
               className="text-button"
               onClick={() => {
                 setError("");
-                setPage(
-                  page === "login" ? "signup" : "login"
-                );
+                setPage(page === "login" ? "signup" : "login");
               }}
             >
               {page === "login" ? "Sign Up" : "Sign In"}
@@ -401,11 +352,7 @@ function App() {
           <section className="scoreboard">
             <div>
               <h3>{match.team1}</h3>
-
-              <strong>
-                {match.team1Runs}/{match.team1Wickets}
-              </strong>
-
+              <strong>{match.team1Runs}/{match.team1Wickets}</strong>
               <p>
                 {Math.floor(match.team1Balls / 6)}.
                 {match.team1Balls % 6} Overs
@@ -414,11 +361,7 @@ function App() {
 
             <div>
               <h3>{match.team2}</h3>
-
-              <strong>
-                {match.team2Runs}/{match.team2Wickets}
-              </strong>
-
+              <strong>{match.team2Runs}/{match.team2Wickets}</strong>
               <p>
                 {Math.floor(match.team2Balls / 6)}.
                 {match.team2Balls % 6} Overs
@@ -434,10 +377,7 @@ function App() {
           <p>Predict the total runs in an upcoming over.</p>
 
           <form onSubmit={submitPrediction}>
-            <label htmlFor="prediction-innings">
-              Innings
-            </label>
-
+            <label htmlFor="prediction-innings">Innings</label>
             <select
               id="prediction-innings"
               value={predictionInnings}
@@ -452,10 +392,7 @@ function App() {
               <option value="2">2nd Innings</option>
             </select>
 
-            <label htmlFor="prediction-over">
-              Over number
-            </label>
-
+            <label htmlFor="prediction-over">Over number</label>
             <input
               id="prediction-over"
               type="number"
@@ -470,10 +407,7 @@ function App() {
               required
             />
 
-            <label htmlFor="prediction-bucket">
-              Runs prediction
-            </label>
-
+            <label htmlFor="prediction-bucket">Runs prediction</label>
             <select
               id="prediction-bucket"
               value={predictionBucket}
@@ -489,24 +423,15 @@ function App() {
             </select>
 
             {predictionMessage && (
-              <p className="success-message">
-                {predictionMessage}
-              </p>
+              <p className="success-message">{predictionMessage}</p>
             )}
 
             {predictionError && (
-              <p className="error-message">
-                {predictionError}
-              </p>
+              <p className="error-message">{predictionError}</p>
             )}
 
-            <button
-              type="submit"
-              disabled={predictionLoading || !match}
-            >
-              {predictionLoading
-                ? "Submitting..."
-                : "Submit Prediction"}
+            <button type="submit" disabled={predictionLoading || !match}>
+              {predictionLoading ? "Submitting..." : "Submit Prediction"}
             </button>
           </form>
         </section>
@@ -521,15 +446,11 @@ function App() {
           {balls.map((ball) => (
             <div className="ball-item" key={ball.seq}>
               <span>
-                {ball.innings === 1
-                  ? "1st Innings"
-                  : "2nd Innings"}
+                {ball.innings === 1 ? "1st Innings" : "2nd Innings"}
                 {" · "}
                 {ball.overNumber}.{ball.ballNumber}
               </span>
-
               <strong>{ball.commentary}</strong>
-
               <small>Ball #{ball.seq}</small>
             </div>
           ))}
