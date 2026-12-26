@@ -46,16 +46,8 @@ public class BallSimulator {
                 match.getTeam2Balls() >= 120 ||
                 match.getTeam2Wickets() >= 10;
 
-        if (firstInningsComplete && secondInningsComplete) {
-
-            match.setTeam1Runs(0);
-            match.setTeam1Wickets(0);
-            match.setTeam1Balls(0);
-
-            match.setTeam2Runs(0);
-            match.setTeam2Wickets(0);
-            match.setTeam2Balls(0);
-
+        if (secondInningsComplete) {
+            match.setStatus("COMPLETED");
             matchRepository.save(match);
             return;
         }
@@ -125,5 +117,11 @@ public class BallSimulator {
         }
 
         webSocketHandler.broadcast(ball);
+
+        if (innings == 2 &&
+                match.getTeam2Runs() > match.getTeam1Runs()) {
+            match.setStatus("COMPLETED");
+            matchRepository.save(match);
+        }
     }
 }
