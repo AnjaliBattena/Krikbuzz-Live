@@ -93,6 +93,7 @@ public class AuthController {
     private Map<String, Object> createAuthResponse(User user) {
 
         String token = jwtService.generateToken(user);
+        System.out.println("AUTH_JWT_GENERATED");
 
         Map<String, Object> userData = Map.of(
                 "id", user.getId(),
@@ -100,6 +101,8 @@ public class AuthController {
                 "name", user.getName(),
                 "role", user.getRole()
         );
+
+        System.out.println("AUTH_RESPONSE_CREATED");
 
         return Map.of(
                 "token", token,
