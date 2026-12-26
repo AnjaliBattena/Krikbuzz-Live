@@ -53,6 +53,42 @@ public class AskController {
                         "Match not found"
                 ));
 
+        String team1Score = match.getTeam1() + ": "
+                + match.getTeam1Runs() + "/"
+                + match.getTeam1Wickets();
+
+        String team2Score = match.getTeam2() + ": "
+                + match.getTeam2Runs() + "/"
+                + match.getTeam2Wickets();
+
+        String scoreSummary = "Current Match Score\n"
+                + team1Score + "\n"
+                + team2Score;
+
+        String lowerQuestion = question.toLowerCase();
+
+        if (lowerQuestion.contains("score")
+                || lowerQuestion.contains("leading")
+                || lowerQuestion.contains("lead")
+                || lowerQuestion.contains("winning")
+                || lowerQuestion.contains("winner")) {
+
+            String result;
+
+            if (match.getTeam1Runs() > match.getTeam2Runs()) {
+                result = match.getTeam1() + " is currently ahead on runs.";
+            } else if (match.getTeam2Runs() > match.getTeam1Runs()) {
+                result = match.getTeam2() + " is currently ahead on runs.";
+            } else {
+                result = "Both teams currently have equal runs.";
+            }
+
+            return Map.of(
+                    "answer",
+                    scoreSummary + "\n\n" + result
+            );
+        }
+
         if (apiKey == null || apiKey.isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
@@ -61,16 +97,15 @@ public class AskController {
         }
 
         String prompt =
-                "You are Krikbuzz cricket match assistant. " +
-                "Answer briefly using only the following match data. " +
-                "Do not invent statistics.\n" +
-                "Team 1: " + match.getTeam1() + "\n" +
-                "Team 1 score: " + match.getTeam1Runs() + "/" +
-                match.getTeam1Wickets() + "\n" +
-                "Team 2: " + match.getTeam2() + "\n" +
-                "Team 2 score: " + match.getTeam2Runs() + "/" +
-                match.getTeam2Wickets() + "\n" +
-                "Question: " + question;
+                "You are Krikbuzz cricket match assistant. "
+                + "Answer the user's cricket question briefly. "
+                + "Use only the supplied match information. "
+                + "Never invent statistics or facts. "
+                + "Do not mention numerical scores, wickets, overs, "
+                + "or run rates in your answer. "
+                + "The application will display the verified score separately.\n"
+                + scoreSummary + "\n"
+                + "Question: " + question;
 
         try {
             Map<?, ?> response = restClient.post()
@@ -104,7 +139,10 @@ public class AskController {
 
             String answer = String.valueOf(part.get("text")).trim();
 
-            return Map.of("answer", answer);
+            return Map.of(
+                    "answer",
+                    scoreSummary + "\n\n" + answer
+            );
 
         } catch (Exception e) {
             throw new ResponseStatusException(
