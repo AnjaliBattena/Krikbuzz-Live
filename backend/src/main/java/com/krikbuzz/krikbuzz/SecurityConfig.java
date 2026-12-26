@@ -72,7 +72,10 @@ public class SecurityConfig {
                     "/api/matches",
                     "/ws/**"
                 ).permitAll()
-                .requestMatchers("/api/matches/*/simulate").hasRole("ADMIN")
+                .requestMatchers(
+                    "/api/matches/*/simulate",
+                    "/api/matches/*/chat/cleanup"
+                ).hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
             .httpBasic(basic -> basic.disable())
