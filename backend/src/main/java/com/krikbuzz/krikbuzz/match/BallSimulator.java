@@ -22,6 +22,7 @@ public class BallSimulator {
             MatchRepository matchRepository,
             MatchWebSocketHandler webSocketHandler,
             PredictionScoringService predictionScoringService) {
+
         this.ballRepository = ballRepository;
         this.matchRepository = matchRepository;
         this.webSocketHandler = webSocketHandler;
@@ -85,6 +86,7 @@ public class BallSimulator {
         ballRepository.save(ball);
 
         if (innings == 1) {
+
             match.setTeam1Runs(match.getTeam1Runs() + runs);
             match.setTeam1Balls(match.getTeam1Balls() + 1);
 
@@ -95,6 +97,7 @@ public class BallSimulator {
             }
 
         } else {
+
             match.setTeam2Runs(match.getTeam2Runs() + runs);
             match.setTeam2Balls(match.getTeam2Balls() + 1);
 
@@ -108,6 +111,7 @@ public class BallSimulator {
         matchRepository.save(match);
 
         if (ball.getBallNumber() == 6) {
+
             predictionScoringService.scoreOver(
                     "demo",
                     innings,
@@ -121,18 +125,25 @@ public class BallSimulator {
                 match.getTeam2Runs() > match.getTeam1Runs()) {
 
             completeMatch(match);
+            return;
+        }
+
+        if (innings == 2 &&
+                (match.getTeam2Balls() >= 120 ||
+                 match.getTeam2Wickets() >= 10)) {
+
+            completeMatch(match);
         }
     }
 
     private void completeMatch(Match match) {
 
-        match.setStatus("COMPLETED");
-
         if (match.getTeam2Runs() > match.getTeam1Runs()) {
 
             match.setWinnerTeam(match.getTeam2());
 
-            int wicketsRemaining = 10 - match.getTeam2Wickets();
+            int wicketsRemaining =
+                    10 - match.getTeam2Wickets();
 
             match.setResultMessage(
                     match.getTeam2() + " won by "
@@ -156,6 +167,8 @@ public class BallSimulator {
             match.setWinnerTeam(null);
             match.setResultMessage("Match tied");
         }
+
+        match.setStatus("COMPLETED");
 
         matchRepository.save(match);
     }
