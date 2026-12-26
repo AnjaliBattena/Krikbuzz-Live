@@ -20,16 +20,19 @@ public class ChatController {
 
     private final ChatMessageRepository chatRepository;
     private final MatchWebSocketHandler webSocketHandler;
+    private final ChatModerationService moderationService;
 
     private final Map<String, ConcurrentLinkedDeque<LocalDateTime>>
             messageTimes = new ConcurrentHashMap<>();
 
     public ChatController(
             ChatMessageRepository chatRepository,
-            MatchWebSocketHandler webSocketHandler) {
+            MatchWebSocketHandler webSocketHandler,
+            ChatModerationService moderationService) {
 
         this.chatRepository = chatRepository;
         this.webSocketHandler = webSocketHandler;
+        this.moderationService = moderationService;
     }
 
     @GetMapping
@@ -65,6 +68,8 @@ public class ChatController {
 
         String email = principal.getName();
 
+        moderationService.checkMessage(request.text().trim());
+
         ConcurrentLinkedDeque<LocalDateTime> times =
                 messageTimes.computeIfAbsent(
                         email,
@@ -78,7 +83,6 @@ public class ChatController {
 
             while (!times.isEmpty() &&
                     !times.peekFirst().isAfter(cutoff)) {
-
                 times.pollFirst();
             }
 
