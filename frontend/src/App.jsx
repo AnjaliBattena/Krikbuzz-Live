@@ -43,12 +43,20 @@ function App() {
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState("");
 
+  const [cleanupLoading, setCleanupLoading] = useState(false);
+  const [cleanupMessage, setCleanupMessage] = useState("");
+  const [cleanupError, setCleanupError] = useState("");
+
   const [askQuestion, setAskQuestion] = useState("");
   const [askAnswer, setAskAnswer] = useState("");
   const [askLoading, setAskLoading] = useState(false);
   const [askError, setAskError] = useState("");
 
   const lastSeq = useRef(0);
+
+  const isAdmin =
+    user?.role === "ADMIN" ||
+    user?.role === "ROLE_ADMIN";
 
   async function handleAuth(event) {
     event.preventDefault();
@@ -102,6 +110,8 @@ function App() {
     setPredictionError("");
     setLeaderboardError("");
     setChatError("");
+    setCleanupMessage("");
+    setCleanupError("");
     setAskQuestion("");
     setAskAnswer("");
     setAskError("");
@@ -165,21 +175,14 @@ function App() {
       const data = await response.json();
 
       if (Array.isArray(data)) {
-        setChatMessages((previous) => {
-          const combined = [...data, ...previous];
-          const unique = new Map();
-
-          combined.forEach((message) => {
-            unique.set(message.id, message);
-          });
-
-          return Array.from(unique.values())
+        setChatMessages(
+          data
             .sort(
               (a, b) =>
                 new Date(a.createdAt) - new Date(b.createdAt)
             )
-            .slice(-50);
-        });
+            .slice(-50)
+        );
       }
     } catch (err) {
       console.error("Chat loading error:", err);
@@ -241,6 +244,57 @@ function App() {
       setChatError(err.message);
     } finally {
       setChatLoading(false);
+    }
+  }
+
+  async function cleanupChatMessages() {
+    const token = localStorage.getItem("krikbuzzToken");
+
+    if (!token) {
+      setCleanupError("Please login again.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Permanently delete abusive chat messages? This action cannot be undone."
+    );
+
+    if (!confirmed) return;
+
+    setCleanupLoading(true);
+    setCleanupMessage("");
+    setCleanupError("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/matches/demo/chat/cleanup`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          data.message ||
+          data.error ||
+          `Cleanup failed: ${response.status}`
+        );
+      }
+
+      setCleanupMessage(
+        `${data.deletedCount} abusive messages deleted successfully.`
+      );
+
+      await loadChatMessages();
+    } catch (err) {
+      setCleanupError(err.message);
+    } finally {
+      setCleanupLoading(false);
     }
   }
 
@@ -782,6 +836,34 @@ function App() {
         <section className="chat-section">
           <h3>💬 Live Fan Chat</h3>
           <p>Chat with other fans watching this match.</p>
+
+          {isAdmin && (
+            <div className="admin-cleanup">
+              <h4>Admin Chat Management</h4>
+
+              <p>
+                Remove previously stored abusive chat messages.
+              </p>
+
+              <button
+                type="button"
+                onClick={cleanupChatMessages}
+                disabled={cleanupLoading}
+              >
+                {cleanupLoading
+                  ? "Cleaning..."
+                  : "Remove Abusive Messages"}
+              </button>
+
+              {cleanupMessage && (
+                <p className="success-message">{cleanupMessage}</p>
+              )}
+
+              {cleanupError && (
+                <p className="error-message">{cleanupError}</p>
+              )}
+            </div>
+          )}
 
           <div
             className="chat-messages"
