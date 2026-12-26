@@ -1,3 +1,4 @@
+
 package com.krikbuzz.krikbuzz.chat;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,4 +10,6 @@ public interface ChatMessageRepository
     List<ChatMessage> findTop50ByMatchIdOrderByCreatedAtDesc(
             String matchId
     );
+
+    List<ChatMessage> findByMatchId(String matchId);
 }

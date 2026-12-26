@@ -2,7 +2,6 @@
 package com.krikbuzz.krikbuzz.chat;
 
 import com.krikbuzz.krikbuzz.match.MatchWebSocketHandler;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -13,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/matches/{matchId}/chat")
@@ -24,6 +24,12 @@ public class ChatController {
 
     private final Map<String, ConcurrentLinkedDeque<LocalDateTime>>
             messageTimes = new ConcurrentHashMap<>();
+
+    private static final Pattern ABUSIVE_PATTERN =
+            Pattern.compile(
+                    "\\b(stupid|idiot|moron|fool|loser|dumb)\\b|\\bshut\\s+up\\b",
+                    Pattern.CASE_INSENSITIVE
+            );
 
     public ChatController(
             ChatMessageRepository chatRepository,
@@ -107,6 +113,28 @@ public class ChatController {
         webSocketHandler.broadcastChat(savedMessage);
 
         return savedMessage;
+    }
+
+    @DeleteMapping("/cleanup")
+    public Map<String, Object> cleanupAbusiveMessages(
+            @PathVariable String matchId) {
+
+        List<ChatMessage> abusiveMessages =
+                chatRepository.findByMatchId(matchId)
+                        .stream()
+                        .filter(message ->
+                                ABUSIVE_PATTERN.matcher(
+                                        message.getText()
+                                ).find()
+                        )
+                        .toList();
+
+        chatRepository.deleteAll(abusiveMessages);
+
+        return Map.of(
+                "message", "Abusive messages removed successfully",
+                "deletedCount", abusiveMessages.size()
+        );
     }
 
     public record ChatRequest(String text) {
