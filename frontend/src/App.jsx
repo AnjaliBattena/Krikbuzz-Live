@@ -151,7 +151,7 @@ function App() {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/matches/demo/leaderboard`,
+        `${API_URL}/api/matches/demo/predictions/leaderboard`,
         {
           headers: { Authorization: `Bearer ${token}` },
           cache: "no-store"
