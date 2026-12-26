@@ -43,6 +43,11 @@ function App() {
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState("");
 
+  const [askQuestion, setAskQuestion] = useState("");
+  const [askAnswer, setAskAnswer] = useState("");
+  const [askLoading, setAskLoading] = useState(false);
+  const [askError, setAskError] = useState("");
+
   const lastSeq = useRef(0);
 
   async function handleAuth(event) {
@@ -97,6 +102,9 @@ function App() {
     setPredictionError("");
     setLeaderboardError("");
     setChatError("");
+    setAskQuestion("");
+    setAskAnswer("");
+    setAskError("");
 
     lastSeq.current = 0;
     setPage("login");
@@ -233,6 +241,54 @@ function App() {
       setChatError(err.message);
     } finally {
       setChatLoading(false);
+    }
+  }
+
+  async function askMatchQuestion(event) {
+    event.preventDefault();
+
+    const question = askQuestion.trim();
+    const token = localStorage.getItem("krikbuzzToken");
+
+    if (!token || !question) return;
+
+    if (question.length > 300) {
+      setAskError("Question cannot exceed 300 characters.");
+      return;
+    }
+
+    setAskLoading(true);
+    setAskError("");
+    setAskAnswer("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/matches/demo/ask`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ question })
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          data.message ||
+          data.error ||
+          "Unable to get an AI answer. Please try again."
+        );
+      }
+
+      setAskAnswer(data.answer || "No answer received.");
+    } catch (err) {
+      setAskError(err.message);
+    } finally {
+      setAskLoading(false);
     }
   }
 
@@ -572,6 +628,48 @@ function App() {
         ) : (
           <p>{apiStatus}</p>
         )}
+
+        <section className="ask-section">
+          <h3>🤖 Ask the Match AI</h3>
+          <p>
+            Ask questions about the current match and get AI-powered answers.
+          </p>
+
+          <form onSubmit={askMatchQuestion}>
+            <input
+              type="text"
+              placeholder="Example: Who is leading the match?"
+              value={askQuestion}
+              onChange={(e) => {
+                setAskQuestion(e.target.value);
+                setAskError("");
+              }}
+              maxLength={300}
+              aria-label="Ask a question about the match"
+              required
+            />
+
+            <small>{askQuestion.length}/300 characters</small>
+
+            {askError && (
+              <p className="error-message">{askError}</p>
+            )}
+
+            {askAnswer && (
+              <div className="ask-answer">
+                <strong>AI Answer</strong>
+                <p>{askAnswer}</p>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={askLoading || !askQuestion.trim()}
+            >
+              {askLoading ? "Thinking..." : "Ask AI"}
+            </button>
+          </form>
+        </section>
 
         <section className="predictions">
           <h3>🎯 Over Runs Prediction</h3>
