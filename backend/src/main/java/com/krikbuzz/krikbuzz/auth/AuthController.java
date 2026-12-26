@@ -1,9 +1,11 @@
+
 package com.krikbuzz.krikbuzz.auth;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -38,13 +40,17 @@ public class AuthController {
             @NotBlank String password) {}
 
     @PostMapping("/signup")
-    public Map<String, Object> signup(@Valid @RequestBody SignupRequest request) {
+    public Map<String, Object> signup(
+            @Valid @RequestBody SignupRequest request) {
+
+        System.out.println("AUTH_SIGNUP_CONTROLLER_REACHED");
 
         String email = request.email().trim().toLowerCase();
 
         if (userRepository.existsByEmail(email)) {
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Email already registered");
+                    HttpStatus.CONFLICT,
+                    "Email already registered");
         }
 
         User user = new User();
@@ -59,17 +65,27 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public Map<String, Object> login(@Valid @RequestBody LoginRequest request) {
+    public Map<String, Object> login(
+            @Valid @RequestBody LoginRequest request) {
+
+        System.out.println("AUTH_LOGIN_CONTROLLER_REACHED");
 
         User user = userRepository.findByEmail(
                 request.email().trim().toLowerCase()
         ).orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED, "Invalid email or password"));
+                HttpStatus.UNAUTHORIZED,
+                "Invalid email or password"));
 
-        if (!passwordEncoder.matches(request.password(), user.getPassword())) {
+        System.out.println("AUTH_LOGIN_USER_FOUND");
+
+        if (!passwordEncoder.matches(
+                request.password(), user.getPassword())) {
             throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED, "Invalid email or password");
+                    HttpStatus.UNAUTHORIZED,
+                    "Invalid email or password");
         }
+
+        System.out.println("AUTH_LOGIN_PASSWORD_MATCHED");
 
         return createAuthResponse(user);
     }
