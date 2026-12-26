@@ -34,8 +34,7 @@ public class PredictionController {
 
         if (principal == null) {
             throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED, "Login required"
-            );
+                    HttpStatus.UNAUTHORIZED, "Login required");
         }
 
         if (request.innings() < 1 || request.innings() > 2
@@ -43,14 +42,17 @@ public class PredictionController {
                 || request.bucket() == null
                 || !request.bucket().matches("0-5|6-10|11\\+")) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Invalid prediction"
-            );
+                    HttpStatus.BAD_REQUEST, "Invalid prediction");
         }
 
         Match match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Match not found"
-                ));
+                        HttpStatus.NOT_FOUND, "Match not found"));
+
+        if (!"LIVE".equals(match.getStatus())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Match is not live");
+        }
 
         int legalBalls = request.innings() == 1
                 ? match.getTeam1Balls()
@@ -58,7 +60,6 @@ public class PredictionController {
 
         int completedOvers = legalBalls / 6;
         int ballsInOver = legalBalls % 6;
-
         int nextAvailableOver = completedOvers + 1;
 
         if (ballsInOver > 0) {
@@ -68,26 +69,28 @@ public class PredictionController {
         if (request.over() < nextAvailableOver) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Prediction is locked because this over has started"
-            );
+                    "Prediction is locked because this over has started");
         }
 
+        int cycleNumber = match.getCycleNumber();
+
         if (predictionRepository
-                .findByMatchIdAndUserEmailAndInningsAndOverNumber(
+                .findByMatchIdAndUserEmailAndCycleNumberAndInningsAndOverNumber(
                         matchId,
                         principal.getName(),
+                        cycleNumber,
                         request.innings(),
                         request.over()
                 ).isPresent()) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "You have already predicted this over"
-            );
+                    "You have already predicted this over");
         }
 
         Prediction prediction = new Prediction();
         prediction.setMatchId(matchId);
         prediction.setUserEmail(principal.getName());
+        prediction.setCycleNumber(cycleNumber);
         prediction.setInnings(request.innings());
         prediction.setOverNumber(request.over());
         prediction.setBucket(request.bucket());
@@ -96,6 +99,7 @@ public class PredictionController {
 
         return Map.of(
                 "message", "Prediction submitted successfully",
+                "cycleNumber", cycleNumber,
                 "innings", prediction.getInnings(),
                 "over", prediction.getOverNumber(),
                 "bucket", prediction.getBucket()
@@ -108,8 +112,7 @@ public class PredictionController {
 
         if (!matchRepository.existsById(matchId)) {
             throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "Match not found"
-            );
+                    HttpStatus.NOT_FOUND, "Match not found");
         }
 
         List<Prediction> predictions =
@@ -124,8 +127,7 @@ public class PredictionController {
         List<Map<String, Object>> leaderboard = new ArrayList<>();
 
         scores.entrySet().stream()
-                .sorted(Map.Entry.<String, Integer>comparingByValue()
-                        .reversed())
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
                 .forEach(entry -> {
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("email", entry.getKey());
@@ -143,6 +145,6 @@ public class PredictionController {
     public record PredictionRequest(
             int innings,
             int over,
-            String bucket
-    ) {}
+            String bucket) {
+    }
 }

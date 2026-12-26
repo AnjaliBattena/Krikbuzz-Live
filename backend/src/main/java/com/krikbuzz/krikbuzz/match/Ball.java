@@ -1,14 +1,8 @@
+
 package com.krikbuzz.krikbuzz.match;
 
 import java.time.LocalDateTime;
-
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.*;
 
 @Entity
 @Table(
@@ -29,6 +23,9 @@ public class Ball {
     @Column(nullable = false)
     private long seq;
 
+    @Column(name = "cycle_number")
+    private int cycleNumber = 1;
+
     private int innings;
     private int overNumber;
     private int ballNumber;
@@ -41,86 +38,39 @@ public class Ball {
 
     private LocalDateTime createdAt = LocalDateTime.now();
 
-    public Ball() {
-    }
+    public Ball() {}
 
-    public Long getId() {
-        return id;
-    }
+    public Long getId() { return id; }
 
-    public String getMatchId() {
-        return matchId;
-    }
+    public String getMatchId() { return matchId; }
+    public void setMatchId(String matchId) { this.matchId = matchId; }
 
-    public void setMatchId(String matchId) {
-        this.matchId = matchId;
-    }
+    public long getSeq() { return seq; }
+    public void setSeq(long seq) { this.seq = seq; }
 
-    public long getSeq() {
-        return seq;
-    }
+    public int getCycleNumber() { return cycleNumber; }
+    public void setCycleNumber(int cycleNumber) { this.cycleNumber = cycleNumber; }
 
-    public void setSeq(long seq) {
-        this.seq = seq;
-    }
+    public int getInnings() { return innings; }
+    public void setInnings(int innings) { this.innings = innings; }
 
-    public int getInnings() {
-        return innings;
-    }
+    public int getOverNumber() { return overNumber; }
+    public void setOverNumber(int overNumber) { this.overNumber = overNumber; }
 
-    public void setInnings(int innings) {
-        this.innings = innings;
-    }
+    public int getBallNumber() { return ballNumber; }
+    public void setBallNumber(int ballNumber) { this.ballNumber = ballNumber; }
 
-    public int getOverNumber() {
-        return overNumber;
-    }
+    public int getRuns() { return runs; }
+    public void setRuns(int runs) { this.runs = runs; }
 
-    public void setOverNumber(int overNumber) {
-        this.overNumber = overNumber;
-    }
+    public boolean isWicket() { return wicket; }
+    public void setWicket(boolean wicket) { this.wicket = wicket; }
 
-    public int getBallNumber() {
-        return ballNumber;
-    }
+    public boolean isLegalDelivery() { return legalDelivery; }
+    public void setLegalDelivery(boolean legalDelivery) { this.legalDelivery = legalDelivery; }
 
-    public void setBallNumber(int ballNumber) {
-        this.ballNumber = ballNumber;
-    }
+    public String getCommentary() { return commentary; }
+    public void setCommentary(String commentary) { this.commentary = commentary; }
 
-    public int getRuns() {
-        return runs;
-    }
-
-    public void setRuns(int runs) {
-        this.runs = runs;
-    }
-
-    public boolean isWicket() {
-        return wicket;
-    }
-
-    public void setWicket(boolean wicket) {
-        this.wicket = wicket;
-    }
-
-    public boolean isLegalDelivery() {
-        return legalDelivery;
-    }
-
-    public void setLegalDelivery(boolean legalDelivery) {
-        this.legalDelivery = legalDelivery;
-    }
-
-    public String getCommentary() {
-        return commentary;
-    }
-
-    public void setCommentary(String commentary) {
-        this.commentary = commentary;
-    }
-
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
+    public LocalDateTime getCreatedAt() { return createdAt; }
 }

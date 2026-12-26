@@ -23,14 +23,20 @@ public class PredictionScoringService {
     }
 
     @Transactional
-    public void scoreOver(String matchId, int innings, int overNumber) {
+    public void scoreOver(
+            String matchId,
+            int cycleNumber,
+            int innings,
+            int overNumber) {
 
         List<Ball> balls =
-                ballRepository.findByMatchIdAndInningsAndOverNumberOrderBySeqAsc(
-                        matchId,
-                        innings,
-                        overNumber - 1
-                );
+                ballRepository
+                        .findByMatchIdAndCycleNumberAndInningsAndOverNumberOrderBySeqAsc(
+                                matchId,
+                                cycleNumber,
+                                innings,
+                                overNumber - 1
+                        );
 
         long legalBalls = balls.stream()
                 .filter(Ball::isLegalDelivery)
@@ -45,13 +51,16 @@ public class PredictionScoringService {
                 .sum();
 
         String actualBucket = getBucket(totalRuns);
+        int actualIndex = getBucketIndex(actualBucket);
 
         List<Prediction> predictions =
-                predictionRepository.findByMatchIdAndInningsAndOverNumber(
-                        matchId,
-                        innings,
-                        overNumber
-                );
+                predictionRepository
+                        .findByMatchIdAndCycleNumberAndInningsAndOverNumber(
+                                matchId,
+                                cycleNumber,
+                                innings,
+                                overNumber
+                        );
 
         for (Prediction prediction : predictions) {
 
@@ -62,16 +71,11 @@ public class PredictionScoringService {
             int predictedIndex =
                     getBucketIndex(prediction.getBucket());
 
-            int actualIndex =
-                    getBucketIndex(actualBucket);
-
             int points = 0;
 
             if (predictedIndex == actualIndex) {
                 points = 10;
-            } else if (
-                    Math.abs(predictedIndex - actualIndex) == 1
-            ) {
+            } else if (Math.abs(predictedIndex - actualIndex) == 1) {
                 points = 3;
             }
 
@@ -83,8 +87,14 @@ public class PredictionScoringService {
     }
 
     private String getBucket(int runs) {
-        if (runs <= 5) return "0-5";
-        if (runs <= 10) return "6-10";
+        if (runs <= 5) {
+            return "0-5";
+        }
+
+        if (runs <= 10) {
+            return "6-10";
+        }
+
         return "11+";
     }
 

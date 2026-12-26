@@ -3,6 +3,7 @@ package com.krikbuzz.krikbuzz.match;
 
 import com.krikbuzz.krikbuzz.prediction.PredictionScoringService;
 
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +13,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.concurrent.ThreadLocalRandom;
 
 @Component
+@DependsOn("cycleMigration")
 public class BallSimulator {
 
     private final BallRepository ballRepository;
@@ -37,7 +39,16 @@ public class BallSimulator {
 
         Match match = matchRepository.findById("demo").orElse(null);
 
-        if (match == null || !"LIVE".equals(match.getStatus())) {
+        if (match == null) {
+            return;
+        }
+
+        if ("COMPLETED".equals(match.getStatus())) {
+            startNextCycle(match);
+            return;
+        }
+
+        if (!"LIVE".equals(match.getStatus())) {
             return;
         }
 
@@ -60,7 +71,10 @@ public class BallSimulator {
                 ? match.getTeam1Balls()
                 : match.getTeam2Balls();
 
-        long seq = ballRepository.countByMatchId("demo") + 1;
+        long seq = ballRepository
+                .findTopByMatchIdOrderBySeqDesc("demo")
+                .map(Ball::getSeq)
+                .orElse(0L) + 1;
 
         int runs = ThreadLocalRandom.current().nextInt(0, 7);
         boolean wicket = ThreadLocalRandom.current().nextInt(10) == 0;
@@ -69,6 +83,7 @@ public class BallSimulator {
 
         ball.setMatchId("demo");
         ball.setSeq(seq);
+        ball.setCycleNumber(match.getCycleNumber());
         ball.setInnings(innings);
         ball.setOverNumber(legalBalls / 6);
         ball.setBallNumber((legalBalls % 6) + 1);
@@ -90,16 +105,13 @@ public class BallSimulator {
         ballRepository.save(ball);
 
         if (innings == 1) {
-
             match.setTeam1Runs(match.getTeam1Runs() + runs);
             match.setTeam1Balls(match.getTeam1Balls() + 1);
 
             if (wicket) {
                 match.setTeam1Wickets(match.getTeam1Wickets() + 1);
             }
-
         } else {
-
             match.setTeam2Runs(match.getTeam2Runs() + runs);
             match.setTeam2Balls(match.getTeam2Balls() + 1);
 
@@ -113,6 +125,7 @@ public class BallSimulator {
         if (ball.getBallNumber() == 6) {
             predictionScoringService.scoreOver(
                     "demo",
+                    match.getCycleNumber(),
                     innings,
                     ball.getOverNumber() + 1
             );
@@ -129,7 +142,6 @@ public class BallSimulator {
 
         if (innings == 2 &&
                 match.getTeam2Runs() > match.getTeam1Runs()) {
-
             completeMatch(match);
             return;
         }
@@ -137,29 +149,42 @@ public class BallSimulator {
         if (innings == 2 &&
                 (match.getTeam2Balls() >= 120 ||
                  match.getTeam2Wickets() >= 10)) {
-
             completeMatch(match);
         }
+    }
+
+    private void startNextCycle(Match match) {
+
+        match.setCycleNumber(match.getCycleNumber() + 1);
+
+        match.setTeam1Runs(0);
+        match.setTeam1Wickets(0);
+        match.setTeam1Balls(0);
+
+        match.setTeam2Runs(0);
+        match.setTeam2Wickets(0);
+        match.setTeam2Balls(0);
+
+        match.setWinnerTeam(null);
+        match.setResultMessage(null);
+        match.setStatus("LIVE");
+
+        matchRepository.save(match);
     }
 
     private void completeMatch(Match match) {
 
         if (match.getTeam1Runs() > match.getTeam2Runs()) {
-
             match.setWinnerTeam(match.getTeam1());
             match.setResultMessage(
                     match.getTeam1() + " won the match"
             );
-
         } else if (match.getTeam2Runs() > match.getTeam1Runs()) {
-
             match.setWinnerTeam(match.getTeam2());
             match.setResultMessage(
                     match.getTeam2() + " won the match"
             );
-
         } else {
-
             match.setWinnerTeam("TIE");
             match.setResultMessage("Match tied");
         }

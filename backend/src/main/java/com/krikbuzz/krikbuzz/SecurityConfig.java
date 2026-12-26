@@ -34,6 +34,7 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+
         CorsConfiguration config = new CorsConfiguration();
 
         config.setAllowedOrigins(List.of(
@@ -70,7 +71,6 @@ public class SecurityConfig {
 
         http
             .cors(Customizer.withDefaults())
-
             .csrf(csrf -> csrf.disable())
 
             .sessionManagement(session ->
@@ -85,6 +85,8 @@ public class SecurityConfig {
                             "/api/health",
                             "/api/auth/**",
                             "/api/matches",
+                            "/api/matches/*/balls",
+                            "/ws",
                             "/ws/**"
                     ).permitAll()
 
@@ -98,7 +100,6 @@ public class SecurityConfig {
             )
 
             .httpBasic(basic -> basic.disable())
-
             .formLogin(form -> form.disable())
 
             .addFilterBefore(

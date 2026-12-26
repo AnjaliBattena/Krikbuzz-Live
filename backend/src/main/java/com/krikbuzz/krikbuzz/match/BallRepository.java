@@ -2,6 +2,7 @@
 package com.krikbuzz.krikbuzz.match;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -14,8 +15,17 @@ public interface BallRepository extends JpaRepository<Ball, Long> {
 
     long countByMatchId(String matchId);
 
+    Optional<Ball> findTopByMatchIdOrderBySeqDesc(String matchId);
+
     List<Ball> findByMatchIdAndInningsAndOverNumberOrderBySeqAsc(
             String matchId,
+            int innings,
+            int overNumber
+    );
+
+    List<Ball> findByMatchIdAndCycleNumberAndInningsAndOverNumberOrderBySeqAsc(
+            String matchId,
+            int cycleNumber,
             int innings,
             int overNumber
     );
