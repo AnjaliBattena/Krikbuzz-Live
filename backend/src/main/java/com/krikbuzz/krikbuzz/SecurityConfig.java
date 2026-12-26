@@ -2,6 +2,7 @@
 package com.krikbuzz.krikbuzz;
 
 import com.krikbuzz.krikbuzz.auth.JwtAuthenticationFilter;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -36,16 +37,21 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
 
         config.setAllowedOrigins(List.of(
-            "http://localhost:5173",
-            "https://krikbuzz-live-p5mx.onrender.com"
+                "http://localhost:5173",
+                "https://krikbuzz-live-p5mx.onrender.com"
         ));
 
         config.setAllowedMethods(List.of(
-            "GET", "POST", "PUT", "DELETE", "OPTIONS"
+                "GET",
+                "POST",
+                "PUT",
+                "DELETE",
+                "OPTIONS"
         ));
 
         config.setAllowedHeaders(List.of(
-            "Authorization", "Content-Type"
+                "Authorization",
+                "Content-Type"
         ));
 
         config.setAllowCredentials(true);
@@ -54,35 +60,50 @@ public class SecurityConfig {
                 new UrlBasedCorsConfigurationSource();
 
         source.registerCorsConfiguration("/**", config);
+
         return source;
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http)
+            throws Exception {
 
         http
             .cors(Customizer.withDefaults())
+
             .csrf(csrf -> csrf.disable())
+
             .sessionManagement(session ->
-                session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth -> auth
-                .requestMatchers(
-                    "/api/health",
-                    "/api/auth/**",
-                    "/api/matches",
-                    "/ws/**"
-                ).permitAll()
-                .requestMatchers(
-                    "/api/matches/*/simulate",
-                    "/api/matches/*/chat/cleanup"
-                ).hasRole("ADMIN")
-                .anyRequest().authenticated()
+                    session.sessionCreationPolicy(
+                            SessionCreationPolicy.STATELESS
+                    )
             )
+
+            .authorizeHttpRequests(auth -> auth
+
+                    .requestMatchers(
+                            "/api/health",
+                            "/api/auth/**",
+                            "/api/matches",
+                            "/ws/**"
+                    ).permitAll()
+
+                    .requestMatchers(
+                            "/api/matches/*/simulate",
+                            "/api/matches/*/chat/cleanup",
+                            "/api/matches/*/result"
+                    ).hasRole("ADMIN")
+
+                    .anyRequest().authenticated()
+            )
+
             .httpBasic(basic -> basic.disable())
+
             .formLogin(form -> form.disable())
+
             .addFilterBefore(
-                jwtAuthenticationFilter,
-                UsernamePasswordAuthenticationFilter.class
+                    jwtAuthenticationFilter,
+                    UsernamePasswordAuthenticationFilter.class
             );
 
         return http.build();
