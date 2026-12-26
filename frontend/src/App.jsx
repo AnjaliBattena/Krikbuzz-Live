@@ -74,14 +74,35 @@ function App() {
 
       const response = await fetch(`${API_URL}${endpoint}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
         body: JSON.stringify(body)
       });
 
-      const data = await response.json();
+      const responseText = await response.text();
+
+      let data = {};
+
+      if (responseText) {
+        try {
+          data = JSON.parse(responseText);
+        } catch {
+          data = { message: responseText };
+        }
+      }
 
       if (!response.ok) {
-        throw new Error(data.message || "Authentication failed");
+        throw new Error(
+          data.message ||
+          data.error ||
+          `Authentication failed. HTTP ${response.status}`
+        );
+      }
+
+      if (!data.token || !data.user) {
+        throw new Error("Invalid login response from server.");
       }
 
       localStorage.setItem("krikbuzzToken", data.token);
@@ -271,7 +292,8 @@ function App() {
         {
           method: "DELETE",
           headers: {
-            Authorization: `Bearer ${token}`
+            Authorization: `Bearer ${token}`,
+            "Accept": "application/json"
           }
         }
       );
