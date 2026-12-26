@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 
@@ -53,6 +55,10 @@ public class AskController {
                         "Match not found"
                 ));
 
+        String snapshotTime = LocalDateTime.now().format(
+                DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm:ss a")
+        );
+
         boolean firstInningsComplete =
                 match.getTeam1Balls() >= 120 ||
                 match.getTeam1Wickets() >= 10;
@@ -75,6 +81,10 @@ public class AskController {
         String team2Overs = formatOvers(match.getTeam2Balls());
 
         StringBuilder matchContext = new StringBuilder();
+
+        matchContext.append("Score snapshot captured at: ")
+                .append(snapshotTime)
+                .append("\n");
 
         matchContext.append("Match: ")
                 .append(match.getTeam1())
