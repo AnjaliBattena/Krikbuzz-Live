@@ -51,6 +51,7 @@ function App() {
   const [askAnswer, setAskAnswer] = useState("");
   const [askLoading, setAskLoading] = useState(false);
   const [askError, setAskError] = useState("");
+  const [askSnapshotTime, setAskSnapshotTime] = useState("");
 
   const lastSeq = useRef(0);
 
@@ -82,7 +83,6 @@ function App() {
       });
 
       const responseText = await response.text();
-
       let data = {};
 
       if (responseText) {
@@ -136,6 +136,7 @@ function App() {
     setAskQuestion("");
     setAskAnswer("");
     setAskError("");
+    setAskSnapshotTime("");
 
     lastSeq.current = 0;
     setPage("login");
@@ -143,7 +144,6 @@ function App() {
 
   async function loadLeaderboard() {
     const token = localStorage.getItem("krikbuzzToken");
-
     if (!token) return;
 
     setLeaderboardLoading(true);
@@ -153,9 +153,7 @@ function App() {
       const response = await fetch(
         `${API_URL}/api/matches/demo/leaderboard`,
         {
-          headers: {
-            Authorization: `Bearer ${token}`
-          },
+          headers: { Authorization: `Bearer ${token}` },
           cache: "no-store"
         }
       );
@@ -175,16 +173,13 @@ function App() {
 
   async function loadChatMessages() {
     const token = localStorage.getItem("krikbuzzToken");
-
     if (!token) return;
 
     try {
       const response = await fetch(
         `${API_URL}/api/matches/demo/chat`,
         {
-          headers: {
-            Authorization: `Bearer ${token}`
-          },
+          headers: { Authorization: `Bearer ${token}` },
           cache: "no-store"
         }
       );
@@ -336,6 +331,7 @@ function App() {
     setAskLoading(true);
     setAskError("");
     setAskAnswer("");
+    setAskSnapshotTime("");
 
     try {
       const response = await fetch(
@@ -360,7 +356,30 @@ function App() {
         );
       }
 
-      setAskAnswer(data.answer || "No answer received.");
+      const answer = data.answer || "No answer received.";
+
+      const timestampMatch = answer.match(
+        /Score snapshot captured at:\s*([^\n]+)/
+      );
+
+      setAskSnapshotTime(
+        timestampMatch ? timestampMatch[1].trim() : ""
+      );
+
+      const cleanAnswer = answer
+        .replace(/Score snapshot captured at:[^\n]*\n?/i, "")
+        .replace(/Match:[^\n]*\n?/i, "")
+        .replace(/Match Status:[^\n]*\n?/i, "")
+        .replace(/Current Innings:[^\n]*\n?/i, "")
+        .replace(/^[^:\n]+:\s*\d+\/\d+\s+in\s+[\d.]+\s+overs\s*\n?/gim, "")
+        .replace(/Target:[^\n]*\n?/i, "")
+        .replace(/Runs needed:[^\n]*\n?/i, "")
+        .replace(/Balls remaining:[^\n]*\n?/i, "")
+        .replace(/Note:[^\n]*\n?/i, "")
+        .replace(/AI Answer:\s*/gi, "")
+        .trim();
+
+      setAskAnswer(cleanAnswer || "No AI explanation received.");
     } catch (err) {
       setAskError(err.message);
     } finally {
@@ -441,11 +460,7 @@ function App() {
               const chat = message.chat;
 
               setChatMessages((previous) => {
-                if (
-                  previous.some(
-                    (item) => item.id === chat.id
-                  )
-                ) {
+                if (previous.some((item) => item.id === chat.id)) {
                   return previous;
                 }
 
@@ -617,9 +632,7 @@ function App() {
               required
             />
 
-            {error && (
-              <p className="error-message">{error}</p>
-            )}
+            {error && <p className="error-message">{error}</p>}
 
             <button type="submit" disabled={loading}>
               {loading
@@ -677,11 +690,9 @@ function App() {
           <section className="scoreboard">
             <div>
               <h3>{match.team1}</h3>
-
               <strong>
                 {match.team1Runs}/{match.team1Wickets}
               </strong>
-
               <p>
                 {Math.floor(match.team1Balls / 6)}.
                 {match.team1Balls % 6} Overs
@@ -690,11 +701,9 @@ function App() {
 
             <div>
               <h3>{match.team2}</h3>
-
               <strong>
                 {match.team2Runs}/{match.team2Wickets}
               </strong>
-
               <p>
                 {Math.floor(match.team2Balls / 6)}.
                 {match.team2Balls % 6} Overs
@@ -733,8 +742,30 @@ function App() {
 
             {askAnswer && (
               <div className="ask-answer">
-                <strong>AI Answer</strong>
+                <strong>Latest Simulated Score</strong>
+
+                {match && (
+                  <p>
+                    {match.team1}: {match.team1Runs}/{match.team1Wickets}
+                    {" · "}
+                    {Math.floor(match.team1Balls / 6)}.
+                    {match.team1Balls % 6} overs
+                    <br />
+                    {match.team2}: {match.team2Runs}/{match.team2Wickets}
+                    {" · "}
+                    {Math.floor(match.team2Balls / 6)}.
+                    {match.team2Balls % 6} overs
+                  </p>
+                )}
+
+                <strong>🤖 AI Answer</strong>
                 <p>{askAnswer}</p>
+
+                {askSnapshotTime && (
+                  <small>
+                    AI match data captured at: {askSnapshotTime}
+                  </small>
+                )}
               </div>
             )}
 
@@ -862,7 +893,6 @@ function App() {
           {isAdmin && (
             <div className="admin-cleanup">
               <h4>Admin Chat Management</h4>
-
               <p>
                 Remove previously stored abusive chat messages.
               </p>
@@ -956,7 +986,6 @@ function App() {
               </span>
 
               <strong>{ball.commentary}</strong>
-
               <small>Ball #{ball.seq}</small>
             </div>
           ))}
