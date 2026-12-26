@@ -36,42 +36,61 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
         String query = session.getUri().getQuery();
 
         String matchId = getParameter(query, "matchId");
-
         String sinceValue = getParameter(query, "since");
 
-        long since = sinceValue == null
-                ? 0
-                : Long.parseLong(sinceValue);
+        long since;
 
-        if (matchId == null || matchId.isBlank()) {
+        try {
+            since = sinceValue == null ? 0 : Long.parseLong(sinceValue);
+        } catch (NumberFormatException e) {
+            session.close(CloseStatus.BAD_DATA);
+            return;
+        }
+
+        if (matchId == null || matchId.isBlank() || since < 0) {
             session.close(CloseStatus.BAD_DATA);
             return;
         }
 
         session.getAttributes().put("matchId", matchId);
 
-        sessions.computeIfAbsent(
-                matchId,
-                key -> ConcurrentHashMap.newKeySet()
-        ).add(session);
-
-        var missedBalls =
-                ballRepository.findByMatchIdAndSeqGreaterThanOrderBySeqAsc(
+        Set<WebSocketSession> matchSessions =
+                sessions.computeIfAbsent(
                         matchId,
-                        since
+                        key -> ConcurrentHashMap.newKeySet()
                 );
 
-        for (Ball ball : missedBalls) {
-            session.sendMessage(
-                    new TextMessage(
-                            objectMapper.writeValueAsString(
-                                    Map.of(
-                                            "type", "ball",
-                                            "ball", ball
-                                    )
-                            )
-                    )
-            );
+        synchronized (session) {
+
+            if (!session.isOpen()) {
+                return;
+            }
+
+            matchSessions.add(session);
+
+            var missedBalls =
+                    ballRepository.findByMatchIdAndSeqGreaterThanOrderBySeqAsc(
+                            matchId,
+                            since
+                    );
+
+            for (Ball ball : missedBalls) {
+                if (!session.isOpen()) {
+                    break;
+                }
+
+                session.sendMessage(
+                        new TextMessage(
+                                objectMapper.writeValueAsString(
+                                        Map.of(
+                                                "type", "ball",
+                                                "seq", ball.getSeq(),
+                                                "ball", ball
+                                        )
+                                )
+                        )
+                );
+            }
         }
     }
 
@@ -79,6 +98,7 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
 
         Map<String, Object> message = Map.of(
                 "type", "ball",
+                "seq", ball.getSeq(),
                 "ball", ball
         );
 
@@ -99,8 +119,7 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
             String matchId,
             Map<String, Object> message) {
 
-        Set<WebSocketSession> matchSessions =
-                sessions.get(matchId);
+        Set<WebSocketSession> matchSessions = sessions.get(matchId);
 
         if (matchSessions == null) {
             return;
@@ -111,15 +130,16 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
 
             for (WebSocketSession session : matchSessions) {
 
-                if (session.isOpen()) {
-                    try {
-                        synchronized (session) {
+                synchronized (session) {
+
+                    if (session.isOpen()) {
+                        try {
                             session.sendMessage(new TextMessage(json));
+                        } catch (Exception e) {
+                            System.err.println(
+                                    "WebSocket send failed: " + e.getMessage()
+                            );
                         }
-                    } catch (Exception e) {
-                        System.err.println(
-                                "WebSocket send failed: " + e.getMessage()
-                        );
                     }
                 }
             }
@@ -148,7 +168,7 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
                 matchSessions.remove(session);
 
                 if (matchSessions.isEmpty()) {
-                    sessions.remove(matchId);
+                    sessions.remove(matchId, matchSessions);
                 }
             }
         }
