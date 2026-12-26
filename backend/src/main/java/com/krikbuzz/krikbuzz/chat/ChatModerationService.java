@@ -1,3 +1,4 @@
+
 package com.krikbuzz.krikbuzz.chat;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -23,10 +24,13 @@ public class ChatModerationService {
             "idiot",
             "moron",
             "fool",
-            "loser"
+            "loser",
+            "dumb"
     );
 
     public void checkMessage(String message) {
+
+        System.out.println("CHAT MODERATION CALLED");
 
         if (message == null || message.isBlank()) {
             throw new ResponseStatusException(
@@ -37,14 +41,17 @@ public class ChatModerationService {
 
         String normalized = message.toLowerCase().trim();
 
-        boolean containsBlockedWord = BLOCKED_WORDS.stream()
-                .anyMatch(word ->
-                        normalized.matches(
-                                "(?s).*\\b" + word + "\\b.*"
-                        )
-                );
+        System.out.println("MODERATING MESSAGE: " + normalized);
 
-        if (containsBlockedWord || normalized.contains("shut up")) {
+        boolean blocked = BLOCKED_WORDS.stream()
+                .anyMatch(word -> normalized.matches(
+                        "(?s).*\\b" + word + "\\b.*"
+                ));
+
+        if (blocked || normalized.contains("shut up")) {
+
+            System.out.println("MESSAGE BLOCKED BY LOCAL MODERATION");
+
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_ENTITY,
                     "Message rejected by AI moderation"
@@ -70,13 +77,10 @@ public class ChatModerationService {
                                             Map.of(
                                                     "text",
                                                     "You are a strict cricket chat moderator. " +
-                                                    "Classify the user's message. " +
                                                     "Return exactly one word: ALLOW or BLOCK. " +
                                                     "BLOCK insults, personal attacks, bullying, " +
-                                                    "harassment, hate speech, threats, " +
-                                                    "and sexual content. " +
-                                                    "ALLOW ordinary cricket discussion, " +
-                                                    "friendly banter, and positive messages."
+                                                    "harassment, hate speech, threats, and sexual content. " +
+                                                    "ALLOW normal cricket discussion and positive messages."
                                             )
                                     )
                             ),
@@ -102,47 +106,36 @@ public class ChatModerationService {
                     .body(Map.class);
 
             if (response == null) {
-                throw new IllegalStateException(
-                        "Empty Gemini response"
-                );
+                throw new IllegalStateException("Empty Gemini response");
             }
 
             List<?> candidates =
                     (List<?>) response.get("candidates");
 
             if (candidates == null || candidates.isEmpty()) {
-                throw new IllegalStateException(
-                        "No moderation result"
-                );
+                throw new IllegalStateException("No moderation result");
             }
 
-            Map<?, ?> candidate =
-                    (Map<?, ?>) candidates.get(0);
-
-            Map<?, ?> content =
-                    (Map<?, ?>) candidate.get("content");
+            Map<?, ?> candidate = (Map<?, ?>) candidates.get(0);
+            Map<?, ?> content = (Map<?, ?>) candidate.get("content");
 
             if (content == null) {
-                throw new IllegalStateException(
-                        "Missing moderation content"
-                );
+                throw new IllegalStateException("Missing content");
             }
 
-            List<?> parts =
-                    (List<?>) content.get("parts");
+            List<?> parts = (List<?>) content.get("parts");
 
             if (parts == null || parts.isEmpty()) {
-                throw new IllegalStateException(
-                        "Missing moderation result"
-                );
+                throw new IllegalStateException("Missing parts");
             }
 
-            Map<?, ?> part =
-                    (Map<?, ?>) parts.get(0);
+            Map<?, ?> part = (Map<?, ?>) parts.get(0);
 
             String result = String.valueOf(part.get("text"))
                     .trim()
                     .toUpperCase();
+
+            System.out.println("GEMINI MODERATION RESULT: " + result);
 
             if ("BLOCK".equals(result)) {
                 throw new ResponseStatusException(
@@ -162,6 +155,8 @@ public class ChatModerationService {
             throw e;
 
         } catch (Exception e) {
+
+            System.err.println("MODERATION ERROR: " + e.getMessage());
 
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
