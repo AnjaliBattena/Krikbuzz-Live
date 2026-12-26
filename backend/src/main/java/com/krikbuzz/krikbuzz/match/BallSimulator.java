@@ -47,8 +47,7 @@ public class BallSimulator {
                 match.getTeam2Wickets() >= 10;
 
         if (secondInningsComplete) {
-            match.setStatus("COMPLETED");
-            matchRepository.save(match);
+            completeMatch(match);
             return;
         }
 
@@ -120,8 +119,44 @@ public class BallSimulator {
 
         if (innings == 2 &&
                 match.getTeam2Runs() > match.getTeam1Runs()) {
-            match.setStatus("COMPLETED");
-            matchRepository.save(match);
+
+            completeMatch(match);
         }
+    }
+
+    private void completeMatch(Match match) {
+
+        match.setStatus("COMPLETED");
+
+        if (match.getTeam2Runs() > match.getTeam1Runs()) {
+
+            match.setWinnerTeam(match.getTeam2());
+
+            int wicketsRemaining = 10 - match.getTeam2Wickets();
+
+            match.setResultMessage(
+                    match.getTeam2() + " won by "
+                            + wicketsRemaining + " wickets"
+            );
+
+        } else if (match.getTeam1Runs() > match.getTeam2Runs()) {
+
+            match.setWinnerTeam(match.getTeam1());
+
+            int runDifference =
+                    match.getTeam1Runs() - match.getTeam2Runs();
+
+            match.setResultMessage(
+                    match.getTeam1() + " won by "
+                            + runDifference + " runs"
+            );
+
+        } else {
+
+            match.setWinnerTeam(null);
+            match.setResultMessage("Match tied");
+        }
+
+        matchRepository.save(match);
     }
 }

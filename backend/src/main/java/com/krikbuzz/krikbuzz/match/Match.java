@@ -1,3 +1,4 @@
+
 package com.krikbuzz.krikbuzz.match;
 
 import jakarta.persistence.*;
@@ -21,6 +22,9 @@ public class Match {
     private int team2Runs;
     private int team2Wickets;
     private int team2Balls;
+
+    private String winnerTeam;
+    private String resultMessage;
 
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -105,6 +109,22 @@ public class Match {
 
     public void setTeam2Balls(int team2Balls) {
         this.team2Balls = team2Balls;
+    }
+
+    public String getWinnerTeam() {
+        return winnerTeam;
+    }
+
+    public void setWinnerTeam(String winnerTeam) {
+        this.winnerTeam = winnerTeam;
+    }
+
+    public String getResultMessage() {
+        return resultMessage;
+    }
+
+    public void setResultMessage(String resultMessage) {
+        this.resultMessage = resultMessage;
     }
 
     public LocalDateTime getCreatedAt() {
