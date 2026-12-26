@@ -680,10 +680,12 @@ function App() {
       <main className="dashboard">
         <div className="live-status">
           <span className="live-dot"></span>
-          {connection}
+          {match?.status === "COMPLETED"
+            ? "COMPLETED"
+            : connection}
         </div>
 
-        <h2>India vs Australia</h2>
+        <h2>{match ? `${match.team1} vs ${match.team2}` : "India vs Australia"}</h2>
         <p>Live Demo Match</p>
 
         {match ? (
@@ -712,6 +714,28 @@ function App() {
           </section>
         ) : (
           <p>{apiStatus}</p>
+        )}
+
+        {match?.status === "COMPLETED" && (
+          <section className="match-result">
+            <h2>🏆 Match Result</h2>
+
+            <h3>
+              {match.winnerTeam
+                ? `${match.winnerTeam} Won!`
+                : "Match Tied"}
+            </h3>
+
+            <p>
+              {match.resultMessage || "Match completed"}
+            </p>
+
+            <p>
+              Final Score: {match.team1} {match.team1Runs}/
+              {match.team1Wickets} vs {match.team2} {match.team2Runs}/
+              {match.team2Wickets}
+            </p>
+          </section>
         )}
 
         <section className="ask-section">
@@ -841,7 +865,11 @@ function App() {
 
             <button
               type="submit"
-              disabled={predictionLoading || !match}
+              disabled={
+                predictionLoading ||
+                !match ||
+                match.status !== "LIVE"
+              }
             >
               {predictionLoading
                 ? "Submitting..."

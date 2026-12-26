@@ -213,3 +213,29 @@ header p {
     justify-content: space-between;
   }
 }
+.match-result {
+  margin: 25px 0;
+  padding: 25px;
+  text-align: center;
+  background: linear-gradient(135deg, #fff8dc, #ffe8a3);
+  border: 2px solid #e5b93f;
+  border-radius: 15px;
+  color: #292929;
+}
+
+.match-result h2 {
+  color: #8a6200;
+  margin-bottom: 15px;
+}
+
+.match-result h3 {
+  font-size: 26px;
+  color: #176b36;
+  margin-bottom: 10px;
+}
+
+.match-result p {
+  margin: 10px 0;
+  line-height: 1.6;
+  font-weight: 500;
+}
