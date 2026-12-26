@@ -54,6 +54,8 @@ function App() {
   const [askSnapshotTime, setAskSnapshotTime] = useState("");
 
   const lastSeq = useRef(0);
+  const leaderboardRequestRef = useRef(false);
+  const leaderboardQueuedRef = useRef(false);
 
   const isAdmin =
     user?.role === "ADMIN" ||
@@ -77,7 +79,7 @@ function App() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Accept": "application/json"
+          Accept: "application/json"
         },
         body: JSON.stringify(body)
       });
@@ -139,6 +141,7 @@ function App() {
     setAskSnapshotTime("");
 
     lastSeq.current = 0;
+    leaderboardQueuedRef.current = false;
     setPage("login");
   }
 
@@ -146,27 +149,41 @@ function App() {
     const token = localStorage.getItem("krikbuzzToken");
     if (!token) return;
 
-    setLeaderboardLoading(true);
-    setLeaderboardError("");
+    if (leaderboardRequestRef.current) {
+      leaderboardQueuedRef.current = true;
+      return;
+    }
+
+    leaderboardRequestRef.current = true;
 
     try {
-      const response = await fetch(
-        `${API_URL}/api/matches/demo/predictions/leaderboard`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-          cache: "no-store"
+      do {
+        leaderboardQueuedRef.current = false;
+        setLeaderboardLoading(true);
+        setLeaderboardError("");
+
+        const response = await fetch(
+          `${API_URL}/api/matches/demo/predictions/leaderboard`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Accept: "application/json"
+            },
+            cache: "no-store"
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(`Leaderboard API error: ${response.status}`);
         }
-      );
 
-      if (!response.ok) {
-        throw new Error(`Leaderboard API error: ${response.status}`);
-      }
-
-      const data = await response.json();
-      setLeaderboard(Array.isArray(data) ? data : []);
+        const data = await response.json();
+        setLeaderboard(Array.isArray(data) ? data : []);
+      } while (leaderboardQueuedRef.current);
     } catch (err) {
       setLeaderboardError(err.message);
     } finally {
+      leaderboardRequestRef.current = false;
       setLeaderboardLoading(false);
     }
   }
@@ -179,7 +196,10 @@ function App() {
       const response = await fetch(
         `${API_URL}/api/matches/demo/chat`,
         {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json"
+          },
           cache: "no-store"
         }
       );
@@ -288,7 +308,7 @@ function App() {
           method: "DELETE",
           headers: {
             Authorization: `Bearer ${token}`,
-            "Accept": "application/json"
+            Accept: "application/json"
           }
         }
       );
@@ -393,6 +413,7 @@ function App() {
     let socket = null;
     let reconnectTimer = null;
     let refreshTimer = null;
+    let leaderboardTimer = null;
     let isActive = true;
 
     async function loadMatch() {
@@ -453,7 +474,6 @@ function App() {
               );
 
               loadMatch();
-              loadLeaderboard();
             }
 
             if (message.type === "chat" && message.chat) {
@@ -503,14 +523,18 @@ function App() {
 
     refreshTimer = setInterval(() => {
       loadMatch();
-      loadLeaderboard();
     }, 5000);
+
+    leaderboardTimer = setInterval(() => {
+      loadLeaderboard();
+    }, 15000);
 
     return () => {
       isActive = false;
 
       clearTimeout(reconnectTimer);
       clearInterval(refreshTimer);
+      clearInterval(leaderboardTimer);
 
       if (socket) {
         socket.onclose = null;
@@ -685,7 +709,11 @@ function App() {
             : connection}
         </div>
 
-        <h2>{match ? `${match.team1} vs ${match.team2}` : "India vs Australia"}</h2>
+        <h2>
+          {match
+            ? `${match.team1} vs ${match.team2}`
+            : "India vs Australia"}
+        </h2>
         <p>Live Demo Match</p>
 
         {match ? (
@@ -726,9 +754,7 @@ function App() {
                 : "Match Tied"}
             </h3>
 
-            <p>
-              {match.resultMessage || "Match completed"}
-            </p>
+            <p>{match.resultMessage || "Match completed"}</p>
 
             <p>
               Final Score: {match.team1} {match.team1Runs}/
